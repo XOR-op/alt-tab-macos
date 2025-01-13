@@ -97,8 +97,7 @@ class TileView: FlippedView {
         label.toolTip = nil
         applyCurrentStyle()
         updateValues(element, thumbnailSize, iconPlaceholder: iconPlaceholder)
-        updateSizes(tileFrame)
-        updatePositions()
+        updateLayout(tileFrame)
         applySearchHighlight()
     }
 
@@ -281,12 +280,12 @@ class TileView: FlippedView {
         fullTitle = title
         fullTitleWidth = label.cell!.cellSize.width
         label.updateTruncationModeIfNeeded()
-        if statusIcons.spaceVisible {
+        if statusIcons.spaceVisible && !statusIcons.isHidden {
             let spaceIndex = element.spaceIndexes.first
             if element.isOnAllSpaces || (spaceIndex != nil && spaceIndex! > 30) {
                 statusIcons.setSpaceStar()
             } else {
-                statusIcons.setSpaceText(element.aeroSpace?.workspace ?? "N/A")
+                statusIcons.setWorkspace(element.aeroSpace?.workspace)
             }
         }
         updateAppIcon(element)
@@ -494,16 +493,8 @@ class TileView: FlippedView {
         (text as NSString).size(withAttributes: attributes).width
     }
 
-    private func updateSizes(_ tileFrame: CGRect) {
+    private func updateLayout(_ tileFrame: CGRect) {
         if frame != tileFrame { frame = tileFrame }
-        if Preferences.effectiveAppearanceStyle(SwitcherSession.activeShortcutIndex) != .appIcons {
-            let hWidth = frame.width - Appearance.edgeInsetsSize * 2
-            let labelWidth = hWidth - appIcon.frame.width - Appearance.appIconLabelSpacing - statusIcons.totalWidth
-            label.setWidth(labelWidth)
-        }
-    }
-
-    private func updatePositions() {
         let edgeInsets = Appearance.edgeInsetsSize
         assignIfDifferent(&appIcon.frame.origin, NSPoint(x: edgeInsets, y: edgeInsets))
         if Preferences.effectiveAppearanceStyle(SwitcherSession.activeShortcutIndex) != .appIcons {
@@ -512,8 +503,10 @@ class TileView: FlippedView {
             if App.shared.userInterfaceLayoutDirection == .rightToLeft {
                 assignIfDifferent(&appIcon.frame.origin.x, edgeInsets + hWidth - appIcon.frame.width)
             }
-            statusIcons.layoutIcons(hWidth: hWidth, hHeight: hHeight, edgeInsets: edgeInsets)
-            let labelWidth = hWidth - appIcon.frame.width - Appearance.appIconLabelSpacing - statusIcons.totalWidth
+            let available = max(0, hWidth - appIcon.frame.width - Appearance.appIconLabelSpacing)
+            statusIcons.layoutIcons(hWidth: hWidth, hHeight: hHeight, edgeInsets: edgeInsets, available: available)
+            let labelWidth = available - statusIcons.frame.width
+            label.setWidth(labelWidth)
             let labelX: CGFloat
             if App.shared.userInterfaceLayoutDirection == .leftToRight {
                 labelX = appIcon.frame.maxX + Appearance.appIconLabelSpacing

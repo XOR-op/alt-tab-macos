@@ -84,6 +84,7 @@ class Windows {
         ProcessCallScheduler.aeroSpaceWindows { mapping in
             guard aeroSpaceQueries.accepts(sequence), mapping != aeroSpaceWindows else { return }
             aeroSpaceWindows = mapping
+            TilesView.workspaceBadges.update(workspaces: Set(mapping.values.lazy.map(\.workspace)))
             App.refreshOpenUiAfterExternalEvent([])
         }
     }

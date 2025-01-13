@@ -4,6 +4,7 @@ class StatusIconsView: FlippedView {
     struct Icon {
         var symbol: String
         var tooltip: String?
+        var badge: WorkspaceBadge?
         var visible = false
     }
 
@@ -21,6 +22,7 @@ class StatusIconsView: FlippedView {
 
     var icons: [Icon]
     private var visibleCount = 0
+    private var layout: StatusIconLayout?
     private var tooltipsDirty = true
     private var tooltipStrings: [NSView.ToolTipTag: String] = [:]
     /// Single-character cell size, recomputed on appearance changes for the layout cache
@@ -42,7 +44,7 @@ class StatusIconsView: FlippedView {
     }
 
     private static func measureIconCellSize() -> NSSize {
-        let font = NSFont(name: "SF Pro Text", size: (Appearance.fontHeight * 0.85).rounded())!
+        let font = NSFont(name: "SF Pro Text", size: Appearance.fontHeight.rounded())!
         let measureAttrs: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: TileFontIconView.paragraphStyle]
         return NSAttributedString(string: Symbols.circledNumber0.rawValue, attributes: measureAttrs).size()
     }
@@ -54,12 +56,11 @@ class StatusIconsView: FlippedView {
         tooltipsDirty = true
     }
 
-    static func cachedAttrString(for symbol: String) -> NSAttributedString {
+    private static func cachedAttrString(for symbol: String, color: NSColor) -> NSAttributedString {
         let size = Appearance.fontHeight
-        let color = Appearance.fontColor
         let key = TileFontIconView.SymbolCacheKey(symbol: symbol, size: size, colorKey: TileFontIconView.symbolColorKey(color))
         if let cached = TileFontIconView.symbolCache[key] { return cached }
-        let font = NSFont(name: "SF Pro Text", size: (size * 0.85).rounded())!
+        let font = NSFont(name: "SF Pro Text", size: size.rounded())!
         let str = NSAttributedString(string: symbol, attributes: [
             .font: font,
             .foregroundColor: color,
@@ -71,29 +72,32 @@ class StatusIconsView: FlippedView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    var totalWidth: CGFloat { CGFloat(visibleCount) * TilesView.layoutCache.iconWidth }
-
     func update(isHidden: Bool, isFullscreen: Bool, isMinimized: Bool, showSpace: Bool) {
         icons[Self.hiddenIdx].visible = isHidden
         icons[Self.fullscreenIdx].visible = isFullscreen
         icons[Self.minimizedIdx].visible = isMinimized
         icons[Self.spaceIdx].visible = showSpace
+        icons[Self.spaceIdx].badge = nil
         visibleCount = icons.count(where: { $0.visible })
     }
 
     func setSpaceStar() {
         icons[Self.spaceIdx].symbol = Symbols.circledStar.rawValue
         icons[Self.spaceIdx].tooltip = NSLocalizedString("Window is on every Space", comment: "")
+        icons[Self.spaceIdx].badge = nil
     }
 
     func setSpaceNumber(_ number: Int) {
         icons[Self.spaceIdx].symbol = Self.symbolForSpace(number)
         icons[Self.spaceIdx].tooltip = String(format: NSLocalizedString("Window is on Space %d", comment: ""), number)
+        icons[Self.spaceIdx].badge = nil
     }
 
-    func setSpaceText(_ text: String) {
-        icons[Self.spaceIdx].symbol = text
-        icons[Self.spaceIdx].tooltip = text
+    func setWorkspace(_ name: String?) {
+        let badge = TilesView.workspaceBadges.badge(for: name, small: Appearance.resolvedSize == .small, dark: Appearance.isDark)
+        icons[Self.spaceIdx].symbol = badge.text.string
+        icons[Self.spaceIdx].tooltip = name ?? badge.text.string
+        icons[Self.spaceIdx].badge = badge
     }
 
     static func symbolForSpace(_ number: Int) -> String {
@@ -105,13 +109,15 @@ class StatusIconsView: FlippedView {
 
     var spaceVisible: Bool { icons[Self.spaceIdx].visible }
 
-    func layoutIcons(hWidth: CGFloat, hHeight: CGFloat, edgeInsets: CGFloat) {
-        let indicatorSpace = totalWidth
-        assignIfDifferent(&frame.size.width, indicatorSpace)
-        assignIfDifferent(&frame.size.height, hHeight)
-        let isLTR = App.shared.userInterfaceLayoutDirection == .leftToRight
-        assignIfDifferent(&frame.origin.x, isLTR ? edgeInsets + hWidth - indicatorSpace : edgeInsets)
-        assignIfDifferent(&frame.origin.y, edgeInsets)
+    func layoutIcons(hWidth: CGFloat, hHeight: CGFloat, edgeInsets: CGFloat, available: CGFloat) {
+        let symbol = NSSize(width: TilesView.layoutCache.iconWidth, height: TilesView.layoutCache.iconHeight)
+        let layout = StatusIconLayout(count: visibleCount, symbol: symbol, badge: icons[Self.spaceIdx].badge?.size,
+            headerHeight: hHeight, available: available, isLTR: App.shared.userInterfaceLayoutDirection == .leftToRight)
+        self.layout = layout
+        let rect = layout.frame(headerWidth: hWidth, edgeInsets: edgeInsets)
+        if frame != rect { frame = rect }
+        // If the title has no space left, scale the drawing and its tooltip coordinates together.
+        if bounds.size != layout.size { bounds.size = layout.size }
         tooltipsDirty = true
         needsDisplay = true
     }
@@ -127,19 +133,12 @@ class StatusIconsView: FlippedView {
         }
     }
 
-    /// The tooltip rects and the glyphs must land in the same slots, so both get their geometry
-    /// here: icons fill from the trailing edge inwards, one `iconWidth` cell each.
     private func forEachVisibleIcon(_ body: (Icon, NSRect) -> Void) {
-        let iconWidth = TilesView.layoutCache.iconWidth
-        let iconHeight = TilesView.layoutCache.iconHeight
-        let isLTR = App.shared.userInterfaceLayoutDirection == .leftToRight
-        let yOffset = ((frame.height - iconHeight) / 2).rounded()
-        var offset = CGFloat(0)
-        for icon in icons {
-            guard icon.visible else { continue }
-            offset += iconWidth
-            let x = isLTR ? frame.width - offset : offset - iconWidth
-            body(icon, NSRect(x: x, y: yOffset, width: iconWidth, height: iconHeight))
+        guard let layout else { return }
+        var index = 0
+        for icon in icons where icon.visible {
+            body(icon, layout.rect(at: index))
+            index += 1
         }
     }
 
@@ -150,8 +149,15 @@ class StatusIconsView: FlippedView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard visibleCount > 0 else { return }
+        // At 13–16 pt the bundled font draws the circled glyphs about 2 pt above the badge center.
+        let symbolOffset: CGFloat = icons[Self.spaceIdx].badge == nil ? 0 : 2
         forEachVisibleIcon { icon, rect in
-            Self.cachedAttrString(for: icon.symbol).draw(at: rect.origin)
+            if let badge = icon.badge {
+                badge.draw(in: rect)
+            } else {
+                let glyph = Self.cachedAttrString(for: icon.symbol, color: Appearance.fontColor)
+                glyph.draw(at: rect.offsetBy(dx: 0, dy: symbolOffset).origin)
+            }
         }
     }
 }

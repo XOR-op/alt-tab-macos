@@ -23,6 +23,7 @@ class Appearance {
     static let appIconLabelSpacing = CGFloat(2)
 
     // theme
+    private(set) static var isDark = false
     static var fontColor = NSColor.red
     static var imagesShadowColor = NSColor.red // for icon, thumbnail and windowless images
     static var material = LegacyMaterial.ultraDark
@@ -77,7 +78,8 @@ class Appearance {
 
     private static func updateTheme() {
         highlightBorderWidth = currentStyle == .titles ? 2 : 3
-        if currentTheme == .dark {
+        isDark = currentTheme == .dark
+        if isDark {
             darkTheme()
         } else {
             lightTheme()
@@ -108,8 +110,8 @@ class Appearance {
                 fontHeight = 13
             case .medium:
                 rowsCount = isHorizontalScreen ? 4 : 7
-                iconSize = 26
-                fontHeight = 14
+                iconSize = 32
+                fontHeight = 16
             case .large, .auto:
                 rowsCount = isHorizontalScreen ? 3 : 6
                 iconSize = 28
