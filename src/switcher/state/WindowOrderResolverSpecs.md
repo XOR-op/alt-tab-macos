@@ -19,8 +19,7 @@ Decision order:
    minimized) sink below the rest.
 3. **Sort type** → `recentlyFocused` (lowest `lastFocusOrder`), `recentlyCreated` (highest
    `creationOrder`), `alphabetical` (app name, then title; `localizedStandardCompare`), or `space`
-   (all-spaces windows first, then lowest space index, then windows with no space index, then
-   alphabetical).
+   (AeroSpace workspace name in lexicographic order, then unmapped windows).
 4. **Tiebreak** → `lastFocusOrder` (for the alphabetical/space paths).
 
 ## Behavior & edge cases
@@ -29,8 +28,10 @@ Decision order:
   differ on that trait; otherwise ordering falls through to the sort type.
 - `recentlyFocused`/`recentlyCreated` return directly (no alphabetical tiebreak); the `lastFocusOrder`
   tiebreak applies to the alphabetical/space paths.
-- `space`: windows on all spaces sort ahead of space-bound ones; windows with no space index sort after
-  indexed ones; ties within a space fall back to alphabetical, then `lastFocusOrder`.
+- `space` uses the AeroSpace workspace even if the native Space index differs. Equal or missing
+  workspaces fall back to alphabetical order, then `lastFocusOrder`.
+- At launch and on each summon the switcher requests a fresh mapping in the background. Labels
+  and ordering share the last successful result until the newest query succeeds.
 - Equal facts → not ordered before each other (strict weak ordering, required by `Array.sort`).
 
 ## One window per app
@@ -69,12 +70,11 @@ Mirrors `WindowOrderResolverTests.swift` 1:1.
 - **testAlphabeticalTiebreaksByLastFocusOrder** — identical app+title → `lastFocusOrder`.
 
 ### F. Space
-- **testSpaceAllSpacesWindowsFirst** — all-spaces windows precede space-bound ones (a on all spaces).
-- **testSpaceLowerSpaceIndexFirst** — lower space index first.
-- **testSpaceTiebreaksByAppName** — same space → alphabetical.
-- **testSpaceBothOnAllSpacesTiebreaksByAppName** — both on all spaces → no space-index ordering; fall through to alphabetical.
-- **testSpaceOnlyBOnAllSpacesSortsBFirst** — mirror of `testSpaceAllSpacesWindowsFirst`: only b on all spaces → b sorts first (pins comparator symmetry).
-- **testSpaceWindowWithoutSpaceIndexSortsLast** — a window with no space index sorts after an indexed one, whatever their names (comparing it alphabetically against indexed windows was not transitive).
+- **testSpaceAeroSpaceIdSortsLexicographically** — workspace 10 precedes 2 even when native Spaces disagree.
+- **testSpaceSameAeroSpaceIdTiebreaksByAppName** — windows in the same workspace sort alphabetically.
+- **testSpaceMissingAeroSpaceIdSortsLast** — a known workspace precedes an unknown one in both comparison directions.
+- **testSpaceMissingAeroSpaceIdsTiebreakByAppName** — unmapped windows sort alphabetically.
+- **testAeroSpaceWindowMapping** — the parser preserves commas in workspace names and skips malformed rows.
 
 ### G. Tiebreak / symmetry
 - **testEqualWindowsAreNotOrderedBeforeEachOther** — equal facts are not ordered before each other.

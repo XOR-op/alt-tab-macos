@@ -29,6 +29,7 @@ struct WindowState: Equatable {
     var isOnAllSpaces: Bool
     var spaceIds: [UInt64]          // CGSSpaceID === UInt64
     var spaceIndexes: [Int]         // SpaceIndex === Int
+    var aeroSpace: AeroSpaceWindow?
     var lastFocusOrder: Int
     var creationOrder: Int
     var title: String
@@ -43,4 +44,20 @@ enum WindowTrackingSource: String {
     case accessibility
     case native
     case attentionCandidate
+}
+
+struct AeroSpaceWindow: Equatable {
+    let monitorId: UInt32
+    let workspace: String
+
+    static func parse(_ output: String) -> [UInt32: AeroSpaceWindow] {
+        var mapping = [UInt32: AeroSpaceWindow]()
+        for line in output.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: ",", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3, let wid = UInt32(fields[0]), let monitorId = UInt32(fields[1]),
+                  !fields[2].isEmpty else { continue }
+            mapping[wid] = AeroSpaceWindow(monitorId: monitorId, workspace: String(fields[2]))
+        }
+        return mapping
+    }
 }

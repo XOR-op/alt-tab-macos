@@ -1,6 +1,8 @@
 import Cocoa
 
 class Windows {
+    private(set) static var aeroSpaceWindows = [CGWindowID: AeroSpaceWindow]()
+    private static var aeroSpaceQueries = QueryIssueOrder()
     static var list = [Window]()
     private(set) static var byWindowId = [CGWindowID: Window]()
     /// wids that received physical promotion evidence (a visible-Space join or an order-in in the front app)
@@ -75,6 +77,15 @@ class Windows {
             }
         }
         sort()
+    }
+
+    static func refreshAeroSpaceWindows() {
+        let sequence = aeroSpaceQueries.issue()
+        ProcessCallScheduler.aeroSpaceWindows { mapping in
+            guard aeroSpaceQueries.accepts(sequence), mapping != aeroSpaceWindows else { return }
+            aeroSpaceWindows = mapping
+            App.refreshOpenUiAfterExternalEvent([])
+        }
     }
 
     static func updatesBeforeShowing() -> Bool {

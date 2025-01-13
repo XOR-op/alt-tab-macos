@@ -11,12 +11,13 @@ final class WindowOrderResolverTests: XCTestCase {
 
     private func w(searchMatches: Bool = false, searchRelevance: Double = 0,
                    isWindowlessApp: Bool = false, isHidden: Bool = false, isMinimized: Bool = false,
-                   isOnAllSpaces: Bool = false, spaceIndexes: [Int] = [],
+                   isOnAllSpaces: Bool = false, spaceIndexes: [Int] = [], aerospaceId: String? = nil,
                    lastFocusOrder: Int = 0, creationOrder: Int = 0,
                    appName: String = "App", windowTitle: String = "Title") -> OrderWindow {
         let state = WindowState(id: "w", isPhantom: false, isWindowlessApp: isWindowlessApp,
                                 isFullscreen: false, isMinimized: isMinimized, isTabbed: false,
                                 isOnAllSpaces: isOnAllSpaces, spaceIds: [], spaceIndexes: spaceIndexes,
+                                aeroSpace: aerospaceId.map { AeroSpaceWindow(monitorId: 1, workspace: $0) },
                                 lastFocusOrder: lastFocusOrder, creationOrder: creationOrder, title: windowTitle)
         let app = ApplicationState(pid: 0, bundleIdentifier: nil, localizedName: appName, isHidden: isHidden)
         return OrderWindow(state: state, app: app, searchMatches: searchMatches, searchRelevance: searchRelevance)
@@ -106,48 +107,41 @@ final class WindowOrderResolverTests: XCTestCase {
 
     // MARK: - F. Space
 
-    func testSpaceAllSpacesWindowsFirst() {
-        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(w(isOnAllSpaces: true),
-                                                          w(isOnAllSpaces: false, spaceIndexes: [0]),
-                                                          sortType: .space))
+    func testSpaceAeroSpaceIdSortsLexicographically() {
+        let a = w(spaceIndexes: [3], aerospaceId: "10")
+        let b = w(isOnAllSpaces: true, spaceIndexes: [1], aerospaceId: "2")
+        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(a, b, sortType: .space))
+        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(b, a, sortType: .space))
     }
 
-    func testSpaceLowerSpaceIndexFirst() {
-        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(w(spaceIndexes: [0]), w(spaceIndexes: [2]),
-                                                          sortType: .space))
+    func testSpaceSameAeroSpaceIdTiebreaksByAppName() {
+        let a = w(aerospaceId: "work", appName: "Aaa")
+        let b = w(aerospaceId: "work", appName: "Bbb")
+        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(a, b, sortType: .space))
+        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(b, a, sortType: .space))
     }
 
-    func testSpaceTiebreaksByAppName() {
-        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(w(spaceIndexes: [1], appName: "Aaa"),
-                                                          w(spaceIndexes: [1], appName: "Bbb"),
-                                                          sortType: .space))
+    func testSpaceMissingAeroSpaceIdSortsLast() {
+        let known = w(aerospaceId: "work", appName: "Bbb")
+        let missing = w(spaceIndexes: [1], appName: "Aaa")
+        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(known, missing, sortType: .space))
+        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(missing, known, sortType: .space))
     }
 
-    /// Both windows on all spaces → no space-index ordering, fall through to alphabetical tiebreak.
-    func testSpaceBothOnAllSpacesTiebreaksByAppName() {
-        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(w(isOnAllSpaces: true, appName: "Aaa"),
-                                                          w(isOnAllSpaces: true, appName: "Bbb"),
-                                                          sortType: .space))
-        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(w(isOnAllSpaces: true, appName: "Bbb"),
-                                                           w(isOnAllSpaces: true, appName: "Aaa"),
-                                                           sortType: .space))
+    func testSpaceMissingAeroSpaceIdsTiebreakByAppName() {
+        let a = w(spaceIndexes: [3], appName: "Aaa")
+        let b = w(spaceIndexes: [1], appName: "Bbb")
+        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(a, b, sortType: .space))
+        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(b, a, sortType: .space))
     }
 
-    /// Symmetric to `testSpaceAllSpacesWindowsFirst`: when only `b` is on all spaces, `a` sorts
-    /// AFTER `b` (b first). The existing test covers only the "a on all spaces" side of the
-    /// branch — this pins the mirrored case so the comparator can't silently regress to
-    /// asymmetric behavior (which would break strict-weak-ordering and `Array.sort`).
-    func testSpaceOnlyBOnAllSpacesSortsBFirst() {
-        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(w(isOnAllSpaces: false, spaceIndexes: [0]),
-                                                           w(isOnAllSpaces: true),
-                                                           sortType: .space))
-    }
-
-    func testSpaceWindowWithoutSpaceIndexSortsLast() {
-        let indexed = w(spaceIndexes: [3], appName: "Bbb")
-        let unindexed = w(spaceIndexes: [], appName: "Aaa")
-        XCTAssertTrue(WindowOrderResolver.isOrderedBefore(indexed, unindexed, sortType: .space))
-        XCTAssertFalse(WindowOrderResolver.isOrderedBefore(unindexed, indexed, sortType: .space))
+    func testAeroSpaceWindowMapping() {
+        let output = "12,3,dev,docs\ninvalid,line\n13,1,2\n14,?,work\n15,2,\n"
+        XCTAssertEqual(AeroSpaceWindow.parse(output), [
+            12: AeroSpaceWindow(monitorId: 3, workspace: "dev,docs"),
+            13: AeroSpaceWindow(monitorId: 1, workspace: "2"),
+        ])
+        XCTAssertTrue(AeroSpaceWindow.parse("").isEmpty)
     }
 
     // MARK: - G. Tiebreak / symmetry

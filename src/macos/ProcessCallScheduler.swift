@@ -19,6 +19,38 @@ class ProcessCallScheduler {
         }
     }
 
+    static func aeroSpaceWindows(_ thenMain: @escaping ([CGWindowID: AeroSpaceWindow]) -> Void) {
+        queue.addOperation {
+            guard let mapping = queryAeroSpaceWindows() else { return }
+            DispatchQueue.main.async { thenMain(mapping) }
+        }
+    }
+
+    private static func queryAeroSpaceWindows() -> [CGWindowID: AeroSpaceWindow]? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/aerospace")
+        process.arguments = ["list-windows", "--all", "--format", "%{window-id},%{monitor-id},%{workspace}"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            Logger.warning { "Failed to run AeroSpace window query: \(error)" }
+            return nil
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [weak process] in
+            if let process, process.isRunning { process.terminate() }
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let output = String(data: data, encoding: .utf8) else {
+            Logger.warning { "AeroSpace window query failed with status \(process.terminationStatus)" }
+            return nil
+        }
+        return AeroSpaceWindow.parse(output)
+    }
+
     /// Whether a pid is a real, switchable application. The XPC / zombie / emulator checks behind this do
     /// process & sysctl IPC, so we run them off-main and deliver the verdict on main.
     static func isActualApplication(_ pid: pid_t, _ bundleId: String?, thenMain: @escaping (Bool) -> Void) {

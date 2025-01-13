@@ -434,6 +434,7 @@ class App: AppCenterApplication {
             // the default pick steps over — see `SwitcherSession.windowIdsAtSummon`.
             new.windowIdsAtSummon = Set(Windows.list.map { $0.id })
             SwitcherSession.current = new
+            Windows.refreshAeroSpaceWindows()
             KeyboardEvents.enableEscapeAbsorptionForSession()
             return new
         }()
@@ -686,7 +687,10 @@ class App: AppCenterApplication {
         #endif
         StartupRecovery.becameReady()
         // Start discovery after this launch turn so it can fill the first switcher frame.
-        DispatchQueue.main.async { Applications.manuallyRefreshAllWindows() }
+        DispatchQueue.main.async {
+            Windows.refreshAeroSpaceWindows()
+            Applications.manuallyRefreshAllWindows()
+        }
         Logger.info { "Finished launching AltTab" }
     }
 }

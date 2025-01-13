@@ -28,6 +28,7 @@ class Window {
         s.isPhantom = isPhantom
         s.isHeldVisibleForTab = cgWindowId.map { Windows.windowsHeldVisibleForTab.contains($0) } ?? false
         s.trackingSource = trackingSource
+        s.aeroSpace = aeroSpace
         return s
     }
     /// `TrackedWindow.wid`, under the name the shell has always called it.
@@ -61,6 +62,7 @@ class Window {
     var isTabbed: Bool { cgWindowId.map { TabGroups.isTabbed($0) } ?? false }
     var isHidden: Bool { get { application.isHidden } }
     var dockLabel: String? { get { application.dockLabel } }
+    var aeroSpace: AeroSpaceWindow? { cgWindowId.flatMap { Windows.aeroSpaceWindows[$0] } }
     var screenId: ScreenUuid?
     weak var nativeWindow: NSWindow?
     var axUiElement: AXUIElement?
