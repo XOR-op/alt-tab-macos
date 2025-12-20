@@ -252,6 +252,8 @@ class Window {
         // a frame the OS drew mid-animation is much smaller than this window: keep the previous thumbnail,
         // stale but correct, while another capture is asked for (`WindowThumbnails.acceptCapture`)
         guard WindowThumbnails.acceptCapture(self, screenshot) else { return }
+        // macOS 26 can still return a tiny placeholder after the partial-frame retries run out.
+        if thumbnail != nil, let pixels = screenshot.size(), pixels.width < 10 || pixels.height < 10 { return }
         thumbnail = screenshot
         capturedArea = area
         guard SwitcherSession.current?.gridIsPresented == true, shouldShowTheUser else { return }
