@@ -667,7 +667,7 @@ class App: AppCenterApplication {
             pendingShowSettingsWindow = false
             showSettingsWindow()
         }
-        #if DEBUG
+        #if false
         if !QAMenu.suppressed {
             QAMenu.shared = QAMenu()
             QAMenu.shared?.orderFront(nil)
